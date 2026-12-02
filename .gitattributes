@@ -1,0 +1,6 @@
+# Normaliza los saltos de línea (el proyecto se edita en Windows y se usa también en Linux/macOS).
+* text=auto eol=lf
+*.jpg binary
+*.png binary
+*.woff2 binary
+*.jar binary

@@ -1,0 +1,7 @@
+name: contract_check
+description: Verifica que el ApiClient de la app móvil entiende al servidor real (sin Flutter ni módulos nativos).
+publish_to: none
+environment:
+  sdk: ^3.10.0
+dependencies:
+  http: ^1.6.0
