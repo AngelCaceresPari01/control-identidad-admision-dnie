@@ -16,6 +16,7 @@ Este sistema maneja **datos personales y datos biométricos** de postulantes, la
 | Carrera, código, pabellón, aula, carpeta | Padrón (servidor) | **Sí.** |
 | Datos de la MRZ (DNI, fechas) | Solo en el celular | **No.** Se usan para abrir el chip y se descartan. |
 | Registro de cada ingreso (DNI, aula, decisión, nota, hora, controlador) | Servidor | **Sí**, para auditoría. |
+| Postulantes inscritos en sitio (DNI, nombres del chip, ubicación, quién y cuándo) | Servidor | **Sí.** Son datos del mismo tipo que los del padrón; no se guarda la foto del chip. |
 | Código de acceso del controlador | Celular | **Sí, cifrado** (Android Keystore / iOS Keychain). |
 | Código de acceso del controlador | Servidor | **Solo su hash SHA-256.** |
 
@@ -45,6 +46,7 @@ Este sistema maneja **datos personales y datos biométricos** de postulantes, la
 | Persona fuera del padrón | Siempre denegada; alerta crítica. | — |
 | Foto o video frente a la cámara (*spoofing*) | El controlador, presente, ve a la persona. | Detección de vida (*liveness*). Ver [limitaciones](07-roadmap-y-limitaciones.md). |
 | **Chip clonado o manipulado** | Nada. | **Autenticación pasiva:** verificar la firma del SOD contra los certificados de la entidad emisora (RENIEC). Hoy se confía en los datos del chip sin verificar su firma. |
+| **Controlador que inscribe a un suplantador** en el padrón desde la app (opción *Registro*) | Solo se registra a quien se leyó del chip (hace falta tener el documento físico); cada alta queda con quién y cuándo, **se lista para la comisión**, y cuando esa persona ingresa se genera la alerta `REGISTRADO_EN_SITIO`. La comisión puede **desactivar la función** (`ALLOW_FIELD_REGISTRATION=false`). Máx. 60 altas por minuto por controlador. | Aprobación previa de la comisión antes de que el alta valga; hoy la revisión es posterior. |
 | Controlador deshonesto que admite a un suplantador | Toda decisión queda registrada con nota, aula y hora; las admisiones con alerta crítica quedan como `OBSERVADO`. | Revisión de la comisión; análisis de patrones por controlador. |
 | Código de acceso robado | Se desactiva desde el panel; límite de 120 consultas por minuto y 20 intentos fallidos cada 5 minutos. | Vincular el código al dispositivo. |
 | Fuerza bruta a la contraseña de la comisión | Máx. 5 fallos cada 10 minutos por IP. Comparación en tiempo constante. | Autenticación en dos pasos. |
@@ -73,4 +75,4 @@ Este sistema maneja **datos personales y datos biométricos** de postulantes, la
 
 ## Pruebas de seguridad
 
-Las 44 pruebas del servidor verifican, entre otras cosas: rechazo de rutas sin sesión, cookie `HttpOnly`/`SameSite`, que el código del controlador no aparezca en ninguna respuesta de listado, que un código desactivado pierda acceso, la validación de entradas y las cabeceras de seguridad. **No se ha realizado una auditoría de seguridad independiente.**
+Las 53 pruebas del servidor verifican, entre otras cosas: rechazo de rutas sin sesión, cookie `HttpOnly`/`SameSite`, que el código del controlador no aparezca en ninguna respuesta de listado, que un código desactivado pierda acceso, la validación de entradas y las cabeceras de seguridad. **No se ha realizado una auditoría de seguridad independiente.**

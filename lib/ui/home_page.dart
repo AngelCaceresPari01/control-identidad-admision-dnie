@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/session.dart';
 import '../face/face_service.dart';
+import 'registro_page.dart';
 import 'select_aula_page.dart';
 import 'theme.dart';
 import 'verify_page.dart';
@@ -19,6 +20,45 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     // Carga los modelos faciales mientras el controlador se prepara.
     FaceService.instance.warmUp();
+    // Pregunta al servidor si el registro sigue habilitado y si cambiaron los umbrales.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) AppScope.of(context).refreshConfig();
+    });
+  }
+
+  /// Tarjeta grande de una de las dos opciones principales.
+  Widget _option({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback? onTap,
+    bool primary = false,
+  }) {
+    final fg = primary ? Colors.white : Palette.ink;
+    final disabled = onTap == null;
+    return Material(
+      color: disabled ? Palette.rule : (primary ? Palette.cobalt : Colors.white),
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Row(children: [
+            Icon(icon, size: 38, color: disabled ? Palette.ink2 : (primary ? Colors.white : Palette.cobalt)),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: disabled ? Palette.ink2 : fg)),
+                const SizedBox(height: 2),
+                Text(subtitle, style: TextStyle(fontSize: 14, color: disabled ? Palette.ink2 : (primary ? Colors.white70 : Palette.ink2))),
+              ]),
+            ),
+            Icon(Icons.chevron_right, color: disabled ? Palette.ink2 : fg),
+          ]),
+        ),
+      ),
+    );
   }
 
   @override
@@ -72,14 +112,24 @@ class _HomePageState extends State<HomePage> {
             const SizedBox(height: 4),
             Text('Controlador: ${s.controllerName}', style: const TextStyle(color: Palette.ink2)),
             const SizedBox(height: 28),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(72)),
-              icon: const Icon(Icons.nfc, size: 28),
-              label: const Text('Verificar postulante', style: TextStyle(fontSize: 19)),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const VerifyPage())),
+            _option(
+              primary: true,
+              icon: Icons.how_to_reg,
+              title: 'Asistencia',
+              subtitle: 'Verificar identidad, aula y carpeta de quien llega',
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const VerifyPage())),
             ),
-            const SizedBox(height: 8),
-            const Text('Escanea el reverso del DNIe, acerca la tarjeta al celular y fotografía al postulante.', style: TextStyle(color: Palette.ink2), textAlign: TextAlign.center),
+            const SizedBox(height: 14),
+            _option(
+              icon: Icons.person_add_alt_1,
+              title: 'Registro',
+              subtitle: app.registroHabilitado
+                  ? 'Inscribir en el padrón a quien no figura, leyendo su DNIe'
+                  : 'Desactivado por la comisión',
+              onTap: app.registroHabilitado
+                  ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RegistroPage()))
+                  : null,
+            ),
             const SizedBox(height: 32),
             const Text('Esta jornada en este celular', style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
@@ -89,6 +139,8 @@ class _HomePageState extends State<HomePage> {
               tally('Denegados', 'DENEGADO', color: Palette.flag),
               tally('Observados', 'OBSERVADO', color: Palette.flag),
             ]),
+            const SizedBox(height: 12),
+            Row(children: [tally('Registrados', 'REGISTRADO'), const Expanded(child: SizedBox()), const Expanded(child: SizedBox()), const Expanded(child: SizedBox())]),
           ],
         ),
       ),

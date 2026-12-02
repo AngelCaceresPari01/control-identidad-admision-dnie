@@ -7,16 +7,28 @@ import 'package:http/http.dart' as http;
 import 'models.dart';
 
 class ApiException implements Exception {
-  const ApiException(this.status, this.code, this.message);
+  const ApiException(this.status, this.code, this.message, [this.body]);
 
   /// 0 = no hubo respuesta del servidor (sin red, tiempo agotado).
   final int status;
   final String code;
   final String message;
 
+  /// Cuerpo completo del error, por si trae datos extra (p. ej. la ubicación del DNI ya registrado).
+  final Map<String, dynamic>? body;
+
   bool get isNetwork => status == 0;
   bool get isUnauthorized => status == 401;
   bool get needsNote => code == 'nota_requerida';
+  bool get isDniAlreadyRegistered => code == 'dni_ya_registrado';
+  bool get isSeatTaken => code == 'carpeta_ocupada';
+  bool get registrationDisabled => code == 'registro_deshabilitado';
+
+  /// Ubicación asignada que acompaña a `dni_ya_registrado`.
+  Assigned? get existing {
+    final p = body?['postulante'];
+    return p is Map<String, dynamic> ? Assigned.fromJson(p) : null;
+  }
 
   @override
   String toString() => message;
@@ -82,6 +94,7 @@ class ApiClient {
         res.statusCode,
         (m['error'] as String?) ?? 'error',
         (m['message'] as String?) ?? 'Error del servidor (HTTP ${res.statusCode}).',
+        m,
       );
     }
     return decoded is Map<String, dynamic> ? decoded : {'data': decoded};
@@ -90,8 +103,19 @@ class ApiClient {
   /// Valida el código de acceso y devuelve el nombre del controlador.
   Future<String> me() async => (await _json('GET', '/controller/me'))['name'] as String;
 
-  Future<Thresholds> thresholds() async =>
-      Thresholds.fromJson((await _json('GET', '/config'))['thresholds'] as Map<String, dynamic>);
+  Future<ServerConfig> config() async => ServerConfig.fromJson(await _json('GET', '/config'));
+
+  Future<Thresholds> thresholds() async => (await config()).thresholds;
+
+  /// Siguiente carpeta libre del aula, para proponerla al registrar a alguien.
+  Future<String> suggestSeat(int examId, String pabellon, String aula) async {
+    final q = 'pabellon=${Uri.encodeQueryComponent(pabellon)}&aula=${Uri.encodeQueryComponent(aula)}';
+    return (await _json('GET', '/exams/$examId/carpeta-sugerida?$q'))['carpeta'] as String;
+  }
+
+  /// Inscribe en el padrón a un postulante leído del chip. Queda marcado como "registro en sitio".
+  Future<RegisterResult> register(int examId, RegisterRequest req) async =>
+      RegisterResult.fromJson(await _json('POST', '/exams/$examId/postulantes', body: req.toJson()));
 
   Future<List<ExamInfo>> exams() async => [
         for (final e in (await _json('GET', '/exams'))['data'] as List) ExamInfo.fromJson(e as Map<String, dynamic>),

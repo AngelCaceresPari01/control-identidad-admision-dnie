@@ -17,6 +17,65 @@ class Thresholds {
       Thresholds(match: (j['match'] as num).toDouble(), reject: (j['reject'] as num).toDouble());
 }
 
+/// Configuración que el servidor entrega a la app al conectarse.
+class ServerConfig {
+  const ServerConfig({required this.thresholds, this.registroHabilitado = true});
+  final Thresholds thresholds;
+
+  /// La comisión puede desactivar el alta de postulantes desde la app.
+  final bool registroHabilitado;
+
+  factory ServerConfig.fromJson(Map<String, dynamic> j) => ServerConfig(
+        thresholds: Thresholds.fromJson(j['thresholds'] as Map<String, dynamic>),
+        registroHabilitado: j['registro_habilitado'] != false,
+      );
+}
+
+/// Datos para inscribir en el padrón a alguien que se leyó del chip del DNIe.
+class RegisterRequest {
+  const RegisterRequest({
+    required this.dni,
+    required this.apellidos,
+    required this.nombres,
+    required this.pabellon,
+    required this.aula,
+    required this.carpeta,
+    this.carrera,
+  });
+  final String dni;
+  final String apellidos;
+  final String nombres;
+  final String pabellon;
+  final String aula;
+  final String carpeta;
+  final String? carrera;
+
+  Map<String, dynamic> toJson() => {
+        'dni': dni,
+        'apellidos': apellidos,
+        'nombres': nombres,
+        'pabellon': pabellon,
+        'aula': aula,
+        'carpeta': carpeta,
+        if (carrera != null && carrera!.trim().isNotEmpty) 'carrera': carrera!.trim(),
+        // El servidor solo acepta altas cuyos datos se leyeron del chip.
+        'chip_verified': true,
+      };
+}
+
+class RegisterResult {
+  const RegisterResult({required this.postulante, this.repetida = false});
+  final Assigned postulante;
+
+  /// El servidor ya tenía este mismo registro (reintento tras un corte de red).
+  final bool repetida;
+
+  factory RegisterResult.fromJson(Map<String, dynamic> j) => RegisterResult(
+        postulante: Assigned.fromJson(j['postulante'] as Map<String, dynamic>),
+        repetida: j['repetida'] == true,
+      );
+}
+
 class ExamInfo {
   const ExamInfo({required this.id, required this.name, required this.empadronados, this.date});
   final int id;

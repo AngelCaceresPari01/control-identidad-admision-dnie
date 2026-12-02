@@ -68,13 +68,13 @@ erDiagram
   checkins ||--o{ alerts : "0..n"
 
   exams { int id PK  text name  text exam_date }
-  postulantes { int id PK  text dni  text apellidos  text nombres  text pabellon  text aula  text carpeta }
+  postulantes { int id PK  text dni  text apellidos  text nombres  text pabellon  text aula  text carpeta  text origen  int registrado_por }
   controllers { int id PK  text name  text token_hash  int active }
   checkins { int id PK  text client_id UK  text dni  text status  real face_score  text note }
   alerts { int id PK  text code  text severity  text message  text resolved_note }
 ```
 
-- `postulantes` tiene clave única `(exam_id, dni)`: volver a cargar el padrón actualiza sin duplicar.
+- `postulantes` tiene clave única `(exam_id, dni)`: volver a cargar el padrón actualiza sin duplicar. `origen` vale `csv` (cargado por la comisión) o `app` (inscrito en sitio por un controlador, con `registrado_por` y `registrado_en`). Las bases creadas con versiones anteriores se migran solas al arrancar.
 - `checkins` guarda **cada intento** (también los redirigidos y denegados), no solo los ingresos.
 - `controllers.token_hash` guarda el SHA-256 del código; el código en claro se muestra una sola vez al crearlo.
 - Los índices cubren las consultas del panel: `(exam_id, dni)`, `(exam_id, status)`, `(postulante_id)` y `(exam_id, resolved_at)`.
@@ -101,5 +101,5 @@ lib/
   face/
     face_service.dart       Detección, alineación, embeddings y similitud
     decision_logic.dart     Qué acciones se ofrecen según lo verificado (lógica pura)
-  ui/                       Pantallas
+  ui/                       Pantallas (inicio con Asistencia y Registro, verificación, registro, cámara)
 ```

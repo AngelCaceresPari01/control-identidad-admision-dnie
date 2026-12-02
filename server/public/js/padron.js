@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { h, nf, toast } from './dom.js';
+import { fechaHora, h, nf, toast } from './dom.js';
 
 const PLANTILLA =
   'dni,apellidos,nombres,pabellon,aula,carpeta,codigo,carrera\n' +
@@ -117,6 +117,39 @@ export function mountPadron(ctx) {
     URL.revokeObjectURL(url);
   } }, 'Descargar plantilla CSV');
 
+  // ───────── Registrados en sitio desde la app ─────────
+  const registrosSlot = h('div');
+  async function loadRegistros() {
+    if (!exam) return;
+    const rows = await api(`/exams/${exam.id}/registros`);
+    registrosSlot.replaceChildren(
+      rows.length
+        ? h(
+            'table',
+            {},
+            h('thead', {}, h('tr', {}, ['Postulante', 'DNI', 'Ubicación', 'Registrado por', 'Cuándo', 'Ingresó'].map((t) => h('th', { scope: 'col' }, t)))),
+            h(
+              'tbody',
+              {},
+              rows.map((r) =>
+                h(
+                  'tr',
+                  {},
+                  h('td', {}, h('b', {}, `${r.apellidos}, ${r.nombres}`)),
+                  h('td', { class: 'num' }, r.dni),
+                  h('td', {}, `Pabellón ${r.pabellon}, aula ${r.aula}, carpeta ${r.carpeta}`),
+                  h('td', {}, r.controller ?? '—'),
+                  h('td', { class: 'small muted' }, fechaHora(r.registrado_en)),
+                  h('td', {}, r.ingreso ? 'Sí' : 'No'),
+                ),
+              ),
+            ),
+          )
+        : h('p', { class: 'muted' }, 'Ningún controlador ha registrado postulantes en sitio.'),
+    );
+  }
+  loadRegistros().catch((e) => toast(e.message));
+
   main.append(
     h(
       'div',
@@ -134,6 +167,14 @@ export function mountPadron(ctx) {
             reportEl,
           )
         : h('p', { class: 'muted' }, 'Crea un examen para poder cargar su padrón.'),
+      exam &&
+        h(
+          'section',
+          { class: 'panel', style: { 'max-width': '1100px' } },
+          h('h2', { class: 'page-title', style: { 'font-size': '19px' } }, 'Registrados en sitio desde la app'),
+          h('p', { class: 'muted small', style: { 'margin-bottom': '12px' } }, 'Los controladores pueden inscribir a quien no figura en el padrón leyendo su DNIe. Revísalos: cuando ingresen, aparecerá una alerta. Si cargas un padrón que los incluya, dejan de listarse aquí.'),
+          registrosSlot,
+        ),
     ),
   );
   return {};

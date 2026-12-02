@@ -22,6 +22,10 @@ CREATE TABLE IF NOT EXISTS postulantes (
   pabellon    TEXT NOT NULL,
   aula        TEXT NOT NULL,
   carpeta     TEXT NOT NULL,
+  -- 'csv' = cargado por la comisión · 'app' = registrado en sitio por un controlador
+  origen        TEXT NOT NULL DEFAULT 'csv',
+  registrado_por INTEGER REFERENCES controllers(id),
+  registrado_en  TEXT,
   UNIQUE (exam_id, dni)
 );
 
@@ -77,7 +81,19 @@ export function openDb(path) {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   db.exec(SCHEMA);
+  migrate(db);
   return db;
+}
+
+/** Agrega las columnas nuevas a bases de datos creadas con versiones anteriores. */
+function migrate(db) {
+  const have = new Set(db.prepare('PRAGMA table_info(postulantes)').all().map((c) => c.name));
+  const wanted = {
+    origen: "ALTER TABLE postulantes ADD COLUMN origen TEXT NOT NULL DEFAULT 'csv'",
+    registrado_por: 'ALTER TABLE postulantes ADD COLUMN registrado_por INTEGER REFERENCES controllers(id)',
+    registrado_en: 'ALTER TABLE postulantes ADD COLUMN registrado_en TEXT',
+  };
+  for (const [name, ddl] of Object.entries(wanted)) if (!have.has(name)) db.exec(ddl);
 }
 
 const natural = (a, b) => String(a).localeCompare(String(b), 'es', { numeric: true, sensitivity: 'base' });
@@ -146,7 +162,8 @@ export class Store {
            VALUES (:e, :dni, :apellidos, :nombres, :codigo, :carrera, :pabellon, :aula, :carpeta)
            ON CONFLICT (exam_id, dni) DO UPDATE SET
              apellidos = excluded.apellidos, nombres = excluded.nombres, codigo = excluded.codigo,
-             carrera = excluded.carrera, pabellon = excluded.pabellon, aula = excluded.aula, carpeta = excluded.carpeta`,
+             carrera = excluded.carrera, pabellon = excluded.pabellon, aula = excluded.aula, carpeta = excluded.carpeta,
+             origen = 'csv'`, // si la comisión carga a alguien registrado en sitio, pasa a ser oficial
           { e: examId, ...r },
         );
         if (exists) updated++;
@@ -158,6 +175,68 @@ export class Store {
 
   findPostulante(examId, dni) {
     return this.#get('SELECT * FROM postulantes WHERE exam_id = :e AND dni = :dni', { e: examId, dni });
+  }
+
+  /** Siguiente carpeta libre de un aula: el número más alto en uso más uno. */
+  suggestCarpeta(examId, pabellon, aula) {
+    const rows = this.#all(
+      `SELECT carpeta FROM postulantes
+       WHERE exam_id = :e AND pabellon = :p COLLATE NOCASE AND aula = :a COLLATE NOCASE`,
+      { e: examId, p: pabellon, a: aula },
+    );
+    let max = 0;
+    for (const r of rows) {
+      const n = Number(r.carpeta);
+      if (Number.isInteger(n) && n > max) max = n;
+    }
+    return String(max + 1);
+  }
+
+  /**
+   * Alta de un postulante hecha en sitio por un controlador.
+   * Devuelve { id } o { conflict: 'dni' | 'carpeta', postulante? } sin escribir nada.
+   */
+  registerPostulante(examId, p, controllerId, now) {
+    return this.tx(() => {
+      const existing = this.findPostulante(examId, p.dni);
+      if (existing) return { conflict: 'dni', postulante: existing };
+      const taken = this.#get(
+        `SELECT dni FROM postulantes
+         WHERE exam_id = :e AND pabellon = :p COLLATE NOCASE AND aula = :a COLLATE NOCASE AND carpeta = :c COLLATE NOCASE`,
+        { e: examId, p: p.pabellon, a: p.aula, c: p.carpeta },
+      );
+      if (taken) return { conflict: 'carpeta' };
+      const r = this.#run(
+        `INSERT INTO postulantes (exam_id, dni, apellidos, nombres, carrera, pabellon, aula, carpeta, origen, registrado_por, registrado_en)
+         VALUES (:e, :dni, :apellidos, :nombres, :carrera, :pabellon, :aula, :carpeta, 'app', :by, :now)`,
+        {
+          e: examId,
+          dni: p.dni,
+          apellidos: p.apellidos,
+          nombres: p.nombres,
+          carrera: p.carrera ?? null,
+          pabellon: p.pabellon,
+          aula: p.aula,
+          carpeta: p.carpeta,
+          by: controllerId,
+          now: now.toISOString(),
+        },
+      );
+      return { id: Number(r.lastInsertRowid) };
+    });
+  }
+
+  /** Postulantes dados de alta desde la app (para que la comisión los revise). */
+  listRegistrosApp(examId, limit = 300) {
+    return this.#all(
+      `SELECT p.dni, p.apellidos, p.nombres, p.pabellon, p.aula, p.carpeta, p.registrado_en,
+              ct.name AS controller,
+              EXISTS (SELECT 1 FROM checkins c WHERE c.postulante_id = p.id AND c.status IN (${insideList})) AS ingreso
+       FROM postulantes p LEFT JOIN controllers ct ON ct.id = p.registrado_por
+       WHERE p.exam_id = :e AND p.origen = 'app'
+       ORDER BY p.registrado_en DESC LIMIT :n`,
+      { e: examId, n: limit },
+    );
   }
 
   searchPostulantes(examId, q, limit = 30) {

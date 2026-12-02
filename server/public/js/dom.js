@@ -73,4 +73,5 @@ export const CODE_LABEL = {
   CHIP_NO_VERIFICADO: 'Datos sin leer del chip',
   DNI_VENCIDO: 'DNI vencido',
   NOMBRE_NO_COINCIDE: 'Nombre distinto al del padrón',
+  REGISTRADO_EN_SITIO: 'Registrado en sitio desde la app',
 };

@@ -84,6 +84,32 @@ Future<void> main(List<String> args) async {
       check('denegar sin nota → 422 nota_requerida', e.needsNote, '${e.status} ${e.code}');
     }
 
+    // Registro en sitio (crea UN postulante sintético por ejecución).
+    final cfg = await api.config();
+    check('config() informa si el registro está habilitado', true, cfg.registroHabilitado);
+    if (cfg.registroHabilitado) {
+      final seat = await api.suggestSeat(exam.id, pab, aula);
+      check('sugiere una carpeta libre', seat.isNotEmpty, seat);
+      final n = (DateTime.now().millisecondsSinceEpoch % 9000000) + 91000000; // rango no emitido por RENIEC
+      final nuevoDni = '$n';
+      final reg = RegisterRequest(dni: nuevoDni, apellidos: 'PRUEBA CONTRATO', nombres: 'APP', pabellon: pab, aula: aula, carpeta: seat);
+      final created = await api.register(exam.id, reg);
+      check('registra al postulante en la carpeta propuesta', created.postulante.carpeta == seat && !created.repetida);
+      check('reintento del mismo registro es idempotente', (await api.register(exam.id, reg)).repetida);
+      try {
+        await api.register(exam.id, RegisterRequest(dni: dni, apellidos: 'X', nombres: 'Y', pabellon: pab, aula: aula, carpeta: '9999'));
+        check('un DNI ya existente debe ser rechazado', false);
+      } on ApiException catch (e) {
+        check('DNI ya existente → 409 con su ubicación', e.isDniAlreadyRegistered && e.existing != null, '${e.status} ${e.code}');
+      }
+      try {
+        await api.register(exam.id, RegisterRequest(dni: '${n + 1}', apellidos: 'X', nombres: 'Y', pabellon: pab, aula: aula, carpeta: seat));
+        check('una carpeta ocupada debe ser rechazada', false);
+      } on ApiException catch (e) {
+        check('carpeta ocupada → 409', e.isSeatTaken, '${e.status} ${e.code}');
+      }
+    }
+
     try {
       await ApiClient(baseUrl: arg(args, 'url'), token: 'AAAA-BBBB-CCCC').me();
       check('un código inválido debe ser rechazado', false);

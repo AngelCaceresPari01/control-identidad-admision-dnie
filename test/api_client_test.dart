@@ -140,6 +140,73 @@ void main() {
     await expectLater(c.me(), throwsA(isA<ApiException>().having((e) => e.status, 'status', 502)));
   });
 
+  group('registro en el padrón', () {
+    const req = RegisterRequest(dni: '70999888', apellidos: 'MAMANI CRUZ', nombres: 'ROSA', pabellon: 'A', aula: '101', carpeta: '3', carrera: '  ');
+
+    test('config() entiende registro_habilitado y asume habilitado si no viene', () async {
+      var body = <String, dynamic>{'thresholds': {'match': 0.5, 'reject': 0.3}, 'registro_habilitado': false};
+      final c = client((_) async => json(body));
+      expect((await c.config()).registroHabilitado, isFalse);
+      body = {'thresholds': {'match': 0.5, 'reject': 0.3}};
+      expect((await c.config()).registroHabilitado, isTrue, reason: 'servidores anteriores no envían el campo');
+    });
+
+    test('el cuerpo exige chip_verified y omite la carrera vacía', () {
+      final j = req.toJson();
+      expect(j['chip_verified'], isTrue);
+      expect(j.containsKey('carrera'), isFalse);
+      expect(const RegisterRequest(dni: '1', apellidos: 'a', nombres: 'b', pabellon: 'A', aula: '1', carpeta: '1', carrera: ' Derecho ').toJson()['carrera'], 'Derecho');
+    });
+
+    test('suggestSeat codifica pabellón y aula en la consulta', () async {
+      late Uri seen;
+      final c = client((r) async {
+        seen = r.url;
+        return json({'carpeta': '8'});
+      });
+      expect(await c.suggestSeat(1, 'Ingeniería 1', '2 B'), '8');
+      expect(seen.queryParameters, {'pabellon': 'Ingeniería 1', 'aula': '2 B'});
+      expect(seen.path, '/api/exams/1/carpeta-sugerida');
+    });
+
+    test('alta correcta (201) devuelve la ubicación asignada', () async {
+      late Map<String, dynamic> sent;
+      final c = client((r) async {
+        sent = jsonDecode(r.body) as Map<String, dynamic>;
+        return json({
+          'postulante': {'dni': '70999888', 'apellidos': 'MAMANI CRUZ', 'nombres': 'ROSA', 'carrera': null, 'pabellon': 'A', 'aula': '101', 'carpeta': '3'},
+          'repetida': false,
+        }, 201);
+      });
+      final res = await c.register(1, req);
+      expect(sent['dni'], '70999888');
+      expect(res.postulante.carpeta, '3');
+      expect(res.repetida, isFalse);
+    });
+
+    test('409 dni_ya_registrado expone dónde está registrado', () async {
+      final c = client((_) async => json({
+            'error': 'dni_ya_registrado',
+            'message': 'El DNI ya figura en el padrón',
+            'postulante': {'dni': '70999888', 'apellidos': 'MAMANI', 'nombres': 'ROSA', 'pabellon': 'B', 'aula': '205', 'carpeta': '7'},
+          }, 409));
+      await expectLater(
+        c.register(1, req),
+        throwsA(isA<ApiException>().having((e) => e.isDniAlreadyRegistered, 'dni ya registrado', isTrue).having((e) => e.existing?.carpeta, 'carpeta', '7')),
+      );
+    });
+
+    test('409 carpeta_ocupada y 403 registro_deshabilitado se distinguen', () async {
+      var code = 'carpeta_ocupada';
+      var status = 409;
+      final c = client((_) async => json({'error': code, 'message': 'x'}, status));
+      await expectLater(c.register(1, req), throwsA(isA<ApiException>().having((e) => e.isSeatTaken, 'ocupada', isTrue)));
+      code = 'registro_deshabilitado';
+      status = 403;
+      await expectLater(c.register(1, req), throwsA(isA<ApiException>().having((e) => e.registrationDisabled, 'deshabilitado', isTrue)));
+    });
+  });
+
   test('la sesión se serializa y conserva los umbrales', () {
     const s = Session(serverUrl: 'http://x:3000', token: 'ABCD-EFGH-JKLM', controllerName: 'C1', examId: 2, examName: 'Ex', pabellon: 'A', aula: '101', thresholds: Thresholds(match: 0.55, reject: 0.25));
     final back = Session.fromJson(jsonDecode(jsonEncode(s.toJson())) as Map<String, dynamic>);

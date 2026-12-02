@@ -1,7 +1,7 @@
 /** Rutas que usa la app móvil del controlador de aula. */
 import { Router } from 'express';
 import { HttpError, invalid, notFound, parseId } from '../http.js';
-import { DECISIONS, INSIDE, evaluateCheckin, limaToday } from '../verify.js';
+import { DECISIONS, INSIDE, evaluateCheckin, limaToday, norm } from '../verify.js';
 import { broadcast } from '../broadcast.js';
 
 const DNI = /^\d{8}$/;
@@ -54,7 +54,30 @@ const publicPostulante = (p) => ({
   carpeta: p.carpeta,
 });
 
-export function fieldRoutes({ store, config, hub, clock, requireController, requireAny, lookupLimiter }) {
+/** Valida el cuerpo de POST /postulantes (alta en sitio). */
+export function parseRegisterBody(b = {}) {
+  const bad = (field) => invalid('solicitud_invalida', `Campo inválido: ${field}`);
+  if (typeof b.dni !== 'string' || !DNI.test(b.dni)) throw bad('dni');
+  const apellidos = text(b.apellidos, 120);
+  const nombres = text(b.nombres, 120);
+  const pabellon = text(b.pabellon, 40);
+  const aula = text(b.aula, 40);
+  const carpeta = text(b.carpeta, 40);
+  if (!apellidos) throw bad('apellidos');
+  if (!nombres) throw bad('nombres');
+  if (!pabellon) throw bad('pabellon');
+  if (!aula) throw bad('aula');
+  if (!carpeta) throw bad('carpeta');
+  const carrera = b.carrera == null || String(b.carrera).trim() === '' ? null : text(b.carrera, 120);
+  if (b.carrera != null && String(b.carrera).trim() !== '' && carrera === null) throw bad('carrera');
+  // Solo se registra a quien se leyó del chip: evita altas con datos tecleados a mano.
+  if (b.chip_verified !== true) {
+    throw invalid('chip_requerido', 'El registro exige haber leído los datos del chip del DNIe.');
+  }
+  return { dni: b.dni, apellidos, nombres, pabellon, aula, carpeta, carrera };
+}
+
+export function fieldRoutes({ store, config, hub, clock, requireController, requireAny, lookupLimiter, registerLimiter }) {
   const r = Router();
 
   r.get('/controller/me', requireController, (req, res) => {
@@ -62,7 +85,57 @@ export function fieldRoutes({ store, config, hub, clock, requireController, requ
   });
 
   r.get('/config', requireController, (_req, res) => {
-    res.json({ thresholds: config.thresholds });
+    res.json({ thresholds: config.thresholds, registro_habilitado: config.allowFieldRegistration });
+  });
+
+  /** Carpeta libre que se propone al registrar a alguien en un aula. */
+  r.get('/exams/:id/carpeta-sugerida', requireController, (req, res) => {
+    const examId = parseId(req.params.id);
+    if (!store.getExam(examId)) throw notFound('Examen');
+    const pabellon = text(req.query.pabellon, 40);
+    const aula = text(req.query.aula, 40);
+    if (!pabellon || !aula) throw invalid('solicitud_invalida', 'Indica pabellon y aula');
+    res.json({ carpeta: store.suggestCarpeta(examId, pabellon, aula) });
+  });
+
+  /**
+   * Alta en sitio: el controlador lee el DNIe de alguien que no está en el padrón y lo inscribe.
+   * Queda marcado como origen "app" para que la comisión lo revise.
+   */
+  r.post('/exams/:id/postulantes', requireController, (req, res) => {
+    if (!config.allowFieldRegistration) {
+      throw new HttpError(403, 'registro_deshabilitado', 'La comisión desactivó el registro de postulantes desde la app.');
+    }
+    const examId = parseId(req.params.id);
+    if (!store.getExam(examId)) throw notFound('Examen');
+    const input = parseRegisterBody(req.body);
+
+    const key = `r${req.controller.id}`;
+    if (registerLimiter.blocked(key)) throw new HttpError(429, 'demasiados_registros', 'Demasiados registros por minuto');
+    registerLimiter.add(key);
+
+    const now = clock();
+    const out = store.registerPostulante(examId, input, req.controller.id, now);
+
+    if (out.conflict === 'dni') {
+      const e = out.postulante;
+      const sameSeat =
+        e.origen === 'app' && e.registrado_por === req.controller.id &&
+        norm(e.pabellon) === norm(input.pabellon) && norm(e.aula) === norm(input.aula) && norm(e.carpeta) === norm(input.carpeta);
+      // Reintento del mismo registro tras un corte de red: se confirma sin duplicar.
+      if (sameSeat) return res.json({ postulante: publicPostulante(e), repetida: true });
+      return res.status(409).json({
+        error: 'dni_ya_registrado',
+        message: `El DNI ya figura en el padrón: Pabellón ${e.pabellon}, aula ${e.aula}, carpeta ${e.carpeta}.`,
+        postulante: publicPostulante(e),
+      });
+    }
+    if (out.conflict === 'carpeta') {
+      throw new HttpError(409, 'carpeta_ocupada', `La carpeta ${input.carpeta} del aula ${input.aula} ya está asignada a otro postulante.`);
+    }
+
+    broadcast(store, hub, examId, { now });
+    res.status(201).json({ postulante: publicPostulante(store.findPostulante(examId, input.dni)), repetida: false });
   });
 
   r.get('/exams', requireAny, (_req, res) => {

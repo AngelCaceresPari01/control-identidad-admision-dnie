@@ -351,7 +351,10 @@ export function mountVivo(ctx) {
   // ───────── Conexión en tiempo real ─────────
   function onUpdate(e) {
     const d = JSON.parse(e.data);
+    // Si el padrón cambió (importación o registro en sitio), el plano necesita carpetas nuevas.
+    const padronCambio = model.summary && model.summary.totals.empadronados !== d.summary.totals.empadronados;
     model.summary = d.summary;
+    if (padronCambio) refetchMapSoon();
     renderHero();
     if (d.checkin) {
       model.feed = [d.checkin, ...model.feed.filter((x) => x.id !== d.checkin.id)].slice(0, 30);

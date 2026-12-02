@@ -19,11 +19,22 @@ Esta guía es para quien verifica a los postulantes en la puerta del aula con la
 
 Selecciona el **examen**, el **pabellón** y el **aula** donde estás. Todo lo que verifiques se compara con esa aula: quien llegue a otra será redirigido a la suya. Puedes cambiarla después desde el menú ⋮ → *Cambiar de aula*.
 
-## 3. Verificar a un postulante
+## 3. Las dos opciones
+
+La pantalla de inicio tiene dos botones:
+
+| Opción | Para qué sirve |
+|---|---|
+| **Asistencia** | Verificar a quien llega: identidad, aula y carpeta. Es lo que harás casi siempre. |
+| **Registro** | Inscribir en el padrón a quien **no figura** en él. Ver [más abajo](#4-registrar-a-quien-no-figura-en-el-padrón). |
+
+Si la comisión desactivó el registro, ese botón aparece apagado.
+
+## Asistencia: verificar a un postulante
 
 ### Paso 1. Escanear el reverso
 
-Pulsa **Verificar postulante** y apunta la cámara a las **3 líneas con `<<<`** del reverso del DNIe, dentro del recuadro verde. Se leen solas cuando son correctas.
+Pulsa **Asistencia** y apunta la cámara a las **3 líneas con `<<<`** del reverso del DNIe, dentro del recuadro verde. Se leen solas cuando son correctas.
 
 Consejos: buena luz, sin reflejos sobre la tarjeta, la tarjeta plana y sin cubrir con el dedo. Si no logra leer, toca **Escribir datos** y escribe el DNI (8 dígitos) y las fechas de nacimiento y de caducidad.
 
@@ -54,6 +65,21 @@ Debajo de la banda ves las **dos fotos lado a lado**, la **similitud** y avisos 
 ### Paso 5. Resultado
 
 Una pantalla grande te dice el resultado y la carpeta. Pulsa **Siguiente postulante** para continuar.
+
+## 4. Registrar a quien no figura en el padrón
+
+Úsalo cuando alguien llega con su DNIe y **no está en el padrón** (la app te lo dice al verificarlo: «El DNI no figura en el padrón»), y la comisión autorizó inscribirlo.
+
+1. En el inicio pulsa **Registro**.
+2. Escanea el reverso y acerca el DNIe, igual que en Asistencia. Los **nombres se toman del chip**: no se escriben a mano.
+3. Si la persona **ya figuraba**, la app te muestra su pabellón, aula y carpeta y no registra nada.
+4. Si **no figura**, aparece el formulario: la foto del chip y sus nombres, para que confirmes que es la persona. Revisa el **pabellón, el aula y la carpeta** (se propone tu aula y la siguiente carpeta libre) y, si quieres, la carrera.
+5. Pulsa **Registrar en el padrón**. Verás su ubicación en grande.
+6. Después pasa por **Asistencia** para verificar su rostro y dejarlo ingresar.
+
+Si la carpeta que elegiste ya está ocupada, la app te lo avisa y propone otra. Si se corta el WiFi, reintenta: no se duplica el registro.
+
+> **Importante:** todo registro queda a tu nombre y **la comisión lo ve**. Cuando esa persona ingrese por Asistencia, la comisión recibirá una alerta para revisarlo. Registra solo a quien la comisión autorizó.
 
 ## Casos especiales
 

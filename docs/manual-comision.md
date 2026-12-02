@@ -45,7 +45,16 @@ La sección Padrón incluye un enlace para descargar una plantilla. Estos DNI so
 
 Se rechazan las filas con DNI que no tenga 8 dígitos, con algún campo obligatorio vacío o con un DNI repetido en el archivo (se conserva la primera).
 
-### 3. Crear los controladores
+### 3. Decidir si los controladores pueden registrar postulantes
+
+Los controladores tienen una opción **Registro** que inscribe en el padrón, leyendo su DNIe, a quien no figura. Es útil ante errores de inscripción de última hora, pero también es una puerta al padrón. Por eso:
+
+- Cada alta queda con **quién** la hizo y **cuándo**, y se lista en **Padrón → Registrados en sitio desde la app**.
+- Cuando uno de esos postulantes **ingresa**, aparece la alerta **Registrado en sitio desde la app**.
+- Si prefieres que el padrón solo cambie desde este panel, **desactiva la función**: el administrador del servidor pone `ALLOW_FIELD_REGISTRATION=false` y reinicia. Los celulares la verán apagada la próxima vez que abran el inicio.
+- Si cargas después un padrón que incluye a esa persona, deja de aparecer como registro en sitio.
+
+### 4. Crear los controladores
 
 En **Controladores** escribe un nombre (por ejemplo «Controlador A-101») y pulsa **Crear controlador**. Aparece su **código de acceso**:
 
@@ -93,6 +102,7 @@ Para cerrarla: **Marcar como revisada**, escribe qué verificaste y qué decidis
 | Rostro dudoso / Sin comparación facial | Revisión a criterio; suele ser mala luz. |
 | DNI vencido | Decidir según el reglamento del examen. |
 | Nombre distinto al del padrón | Revisar el padrón (puede ser un error de digitación). |
+| Registrado en sitio desde la app | Quien ingresa no estaba en el padrón de la comisión: lo inscribió un controlador. Confirmar que estaba autorizado (ver la lista en Padrón). |
 
 ### Buscar un postulante
 

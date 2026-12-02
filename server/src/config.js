@@ -46,6 +46,8 @@ export function loadConfig(env = process.env) {
     // TRUST_PROXY=true si hay un proxy inverso (nginx, Caddy) delante.
     trustProxy: env.TRUST_PROXY === 'true',
     sessionHours: num(env.SESSION_HOURS, 8),
+    // ALLOW_FIELD_REGISTRATION=false impide que los controladores den de alta postulantes desde la app.
+    allowFieldRegistration: env.ALLOW_FIELD_REGISTRATION !== 'false',
     thresholds,
   };
 }

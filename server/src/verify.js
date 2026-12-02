@@ -104,6 +104,10 @@ export function evaluateCheckin({ postulante, prior, input, thresholds, today })
   if (input.name_match === false) {
     add('NOMBRE_NO_COINCIDE', 'warning', 'Los nombres del chip no coinciden con los del padrón.');
   }
+  // Quien se inscribió en sitio no vino del padrón oficial: la comisión debe enterarse cuando ingresa.
+  if (postulante?.origen === 'app') {
+    add('REGISTRADO_EN_SITIO', 'warning', 'Fue registrado en sitio desde la app; no figuraba en el padrón cargado por la comisión.');
+  }
 
   // 5) Decisión del controlador → estado final
   let status;

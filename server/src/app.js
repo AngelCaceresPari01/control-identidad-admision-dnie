@@ -20,6 +20,7 @@ export function createApp({ store, config, clock = () => new Date() }) {
   const loginLimiter = new RateLimiter({ max: 5, windowMs: 10 * 60_000 });
   const tokenLimiter = new RateLimiter({ max: 20, windowMs: 5 * 60_000 });
   const lookupLimiter = new RateLimiter({ max: 120, windowMs: 60_000 });
+  const registerLimiter = new RateLimiter({ max: 60, windowMs: 60_000 });
 
   app.disable('x-powered-by');
   if (config.trustProxy) app.set('trust proxy', 1);
@@ -77,7 +78,7 @@ export function createApp({ store, config, clock = () => new Date() }) {
   api.use(express.json({ limit: '200kb' }));
   api.get('/health', (_req, res) => res.json({ ok: true, hora: clock().toISOString() }));
   api.use(adminRoutes({ store, config, hub, clock, sessions, loginLimiter, requireAdmin }));
-  api.use(fieldRoutes({ store, config, hub, clock, requireController, requireAny, lookupLimiter }));
+  api.use(fieldRoutes({ store, config, hub, clock, requireController, requireAny, lookupLimiter, registerLimiter }));
   api.use((_req, _res, next) => next(new HttpError(404, 'no_encontrado', 'Ruta no encontrada')));
   app.use('/api', api);
 

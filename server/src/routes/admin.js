@@ -99,6 +99,13 @@ export function adminRoutes({ store, config, hub, clock, sessions, loginLimiter,
     res.json({ aulas: store.deskMap(id) });
   });
 
+  /** Postulantes que un controlador inscribió en sitio desde la app (para revisión de la comisión). */
+  r.get('/exams/:id/registros', requireAdmin, (req, res) => {
+    const id = parseId(req.params.id);
+    if (!store.getExam(id)) throw notFound('Examen');
+    res.json(store.listRegistrosApp(id));
+  });
+
   r.get('/exams/:id/alerts', requireAdmin, (req, res) => {
     const id = parseId(req.params.id);
     if (!store.getExam(id)) throw notFound('Examen');

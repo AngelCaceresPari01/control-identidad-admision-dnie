@@ -128,9 +128,32 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// La comisión puede desactivar el registro de postulantes desde la app.
+  bool registroHabilitado = true;
+
+  /// Vuelve a pedir la configuración al servidor (umbrales y si el registro está habilitado).
+  /// Sin red conserva lo último conocido.
+  Future<void> refreshConfig() async {
+    final s = _session;
+    if (s == null) return;
+    try {
+      final cfg = await api.config();
+      registroHabilitado = cfg.registroHabilitado;
+      final t = cfg.thresholds;
+      if (t.match != s.thresholds.match || t.reject != s.thresholds.reject) {
+        await update(s.copyWith(thresholds: t));
+      } else {
+        notifyListeners();
+      }
+    } on ApiException {
+      // se conserva la configuración guardada
+    }
+  }
+
   Future<void> signOut() async {
     await store.clear();
     tally.clear();
+    registroHabilitado = true;
     _set(null);
     notifyListeners();
   }

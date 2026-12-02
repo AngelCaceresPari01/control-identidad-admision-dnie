@@ -6,8 +6,8 @@ Este es un **prototipo**. Aquí se dice con claridad qué se probó, qué no, y 
 
 | Qué | Cómo | Resultado |
 |---|---|---|
-| Motor de decisión, CSV, API, tiempo real, seguridad del servidor | 44 pruebas automáticas (`npm test`) | Pasan |
-| Lógica de decisión de la app, cliente HTTP, nombres, MRZ, fotos | 35 pruebas automáticas (`flutter test`) | Pasan |
+| Motor de decisión, CSV, API, registro en sitio, migración, tiempo real, seguridad del servidor | 53 pruebas automáticas (`npm test`) | Pasan |
+| Lógica de decisión de la app, cliente HTTP, registro, nombres, MRZ, fotos | 41 pruebas automáticas (`flutter test`) | Pasan |
 | La app entiende al servidor real | `tool/contract` contra un servidor en marcha | Pasa |
 | Panel en el navegador con datos simulados | Ejecución manual: plano, alertas, revisión, tiempo real | Funciona |
 | Lectura de MRZ por cámara → NFC → nombres y foto del chip | Prueba manual con un **DNIe peruano real** en un Xiaomi (Android 13) | Funciona |
@@ -17,7 +17,7 @@ Este es un **prototipo**. Aquí se dice con claridad qué se probó, qué no, y 
 | Qué | Consecuencia |
 |---|---|
 | **La comparación facial con fotos reales de DNIe.** Se integró y su lógica está probada, pero no se ha medido su precisión con personas reales. | Los umbrales (`0.50` y `0.30`) son **valores iniciales**, no calibrados. Hacen falta falsos rechazos y falsas aceptaciones medidos en un piloto. |
-| **La compilación e instalación de la versión con reconocimiento facial en un teléfono** en la última iteración. El análisis estático y las pruebas pasan, pero el paquete facial trae OpenCV como código nativo y debe validarse con `flutter run`. | Puede requerir ajustes de compilación (tamaño, NDK) en el primer intento. |
+| **La instalación y ejecución en un teléfono** de la versión con comparación facial y con el flujo de Registro. El APK de debug **sí compila** para Android (verificado), pero el celular de pruebas se desconectó antes de poder instalarlo. | La comparación facial y la pantalla de Registro no se han visto funcionando en un dispositivo. |
 | iOS | No hay certeza de que funcione. |
 | Carga con cientos de controladores o decenas de miles de postulantes | No medido. |
 | Otros modelos de celular | El NFC varía mucho entre fabricantes y modelos. |

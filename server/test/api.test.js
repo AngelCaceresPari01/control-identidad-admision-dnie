@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { Store, openDb } from '../src/db.js';
+import { hashToken } from '../src/auth.js';
 
 const PADRON = [
   'dni,apellidos,nombres,pabellon,aula,carpeta,carrera',
@@ -247,6 +248,114 @@ test('SSE: el panel recibe el resumen inicial y una actualización al registrars
   assert.equal(events.length, 2);
   assert.equal(events[1].checkin.dni, '40123456');
   assert.equal(events[1].summary.totals.ingresaron, 2);
+});
+
+const nuevo = (over = {}) => ({
+  dni: '70999888',
+  apellidos: 'MAMANI CRUZ',
+  nombres: 'ROSA ELENA',
+  pabellon: 'A',
+  aula: '101',
+  carpeta: '3',
+  chip_verified: true,
+  ...over,
+});
+const registrar = (body, token = ctlToken) => call(`/exams/${examId}/postulantes`, { method: 'POST', token, body });
+
+test('registro en sitio: /config informa que está habilitado y se sugiere la siguiente carpeta libre', async () => {
+  const cfg = await (await call('/config', { token: ctlToken })).json();
+  assert.equal(cfg.registro_habilitado, true);
+  const sug = async (p, a) => (await (await call(`/exams/${examId}/carpeta-sugerida?pabellon=${p}&aula=${a}`, { token: ctlToken })).json()).carpeta;
+  assert.equal(await sug('A', '101'), '3', 'A-101 tiene las carpetas 1 y 2');
+  assert.equal(await sug('B', '205'), '8', 'B-205 tiene la carpeta 7');
+  assert.equal(await sug('C', '999'), '1', 'aula nueva');
+});
+
+test('registro en sitio: exige haber leído el chip y validar los campos', async () => {
+  const sinChip = await registrar(nuevo({ chip_verified: false }));
+  assert.equal(sinChip.status, 422);
+  assert.equal((await sinChip.json()).error, 'chip_requerido');
+  assert.equal((await registrar(nuevo({ dni: '123' }))).status, 422);
+  assert.equal((await registrar(nuevo({ apellidos: '  ' }))).status, 422);
+  assert.equal((await registrar(nuevo({ carpeta: '' }))).status, 422);
+});
+
+test('registro en sitio: alta correcta, reintento idempotente y conflictos', async () => {
+  const ok = await registrar(nuevo());
+  assert.equal(ok.status, 201);
+  const b = await ok.json();
+  assert.equal(b.postulante.carpeta, '3');
+  assert.equal(b.repetida, false);
+
+  const retry = await registrar(nuevo());
+  assert.equal(retry.status, 200, 'mismo registro por el mismo controlador: se confirma sin duplicar');
+  assert.equal((await retry.json()).repetida, true);
+
+  const otroLugar = await registrar(nuevo({ carpeta: '9' }));
+  assert.equal(otroLugar.status, 409);
+  const o = await otroLugar.json();
+  assert.equal(o.error, 'dni_ya_registrado');
+  assert.equal(o.postulante.carpeta, '3', 'informa dónde está ya registrado');
+
+  const delCsv = await registrar(nuevo({ dni: '45678912', carpeta: '10' }));
+  assert.equal((await delCsv.json()).error, 'dni_ya_registrado');
+
+  const ocupada = await registrar(nuevo({ dni: '70555444', carpeta: '1' }));
+  assert.equal(ocupada.status, 409);
+  assert.equal((await ocupada.json()).error, 'carpeta_ocupada');
+  const ocupadaMayus = await registrar(nuevo({ dni: '70555444', pabellon: 'a', carpeta: '3' }));
+  assert.equal((await ocupadaMayus.json()).error, 'carpeta_ocupada', 'ignora mayúsculas');
+
+  const s = await (await call(`/exams/${examId}/summary`, { admin: true })).json();
+  assert.equal(s.totals.empadronados, 4);
+});
+
+test('la comisión ve los registros en sitio y quién los hizo', async () => {
+  const list = await (await call(`/exams/${examId}/registros`, { admin: true })).json();
+  assert.equal(list.length, 1);
+  assert.equal(list[0].dni, '70999888');
+  assert.equal(list[0].controller, 'Controlador Aula 101');
+  assert.equal(list[0].ingreso, 0);
+  assert.equal((await call(`/exams/${examId}/registros`, { token: ctlToken })).status, 401, 'solo la comisión');
+});
+
+test('quien se registró en sitio ingresa con una alerta REGISTRADO_EN_SITIO para la comisión', async () => {
+  const r = await call(`/exams/${examId}/checkins`, { method: 'POST', token: ctlToken, body: checkin({ dni: '70999888' }) });
+  const b = await r.json();
+  assert.equal(b.status, 'ADMITIDO');
+  assert.ok(b.flags.some((f) => f.code === 'REGISTRADO_EN_SITIO' && f.severity === 'warning'));
+  const alerts = await (await call(`/exams/${examId}/alerts`, { admin: true })).json();
+  assert.ok(alerts.some((a) => a.code === 'REGISTRADO_EN_SITIO' && a.dni === '70999888'));
+});
+
+test('recargar el padrón con ese DNI lo vuelve oficial (deja de ser registro en sitio)', async () => {
+  const csv = 'dni,apellidos,nombres,pabellon,aula,carpeta\n70999888,MAMANI CRUZ,ROSA ELENA,A,101,3\n';
+  await call(`/exams/${examId}/padron`, { method: 'POST', admin: true, body: csv, headers: { 'Content-Type': 'text/csv' } });
+  assert.equal((await (await call(`/exams/${examId}/registros`, { admin: true })).json()).length, 0);
+});
+
+test('la comisión puede desactivar el registro en sitio (ALLOW_FIELD_REGISTRATION=false)', async () => {
+  const cfg2 = loadConfig({ ADMIN_PASSWORD: 'clave-de-prueba-123', ALLOW_FIELD_REGISTRATION: 'false' });
+  const store2 = new Store(openDb(':memory:'));
+  const examId2 = store2.createExam({ name: 'Otro examen' }, new Date());
+  const token = 'ABCD-EFGH-JKLM';
+  store2.createController('Ctl', hashToken(token), new Date());
+  const app2 = createApp({ store: store2, config: cfg2 });
+  const srv2 = await new Promise((ok) => {
+    const s = app2.listen(0, '127.0.0.1', () => ok(s));
+  });
+  try {
+    const base2 = `http://127.0.0.1:${srv2.address().port}/api`;
+    const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+    const cfg = await (await fetch(`${base2}/config`, { headers })).json();
+    assert.equal(cfg.registro_habilitado, false);
+    const r = await fetch(`${base2}/exams/${examId2}/postulantes`, { method: 'POST', headers, body: JSON.stringify(nuevo()) });
+    assert.equal(r.status, 403);
+    assert.equal((await r.json()).error, 'registro_deshabilitado');
+  } finally {
+    srv2.closeAllConnections();
+    srv2.close();
+  }
 });
 
 test('un controlador desactivado pierde el acceso', async () => {

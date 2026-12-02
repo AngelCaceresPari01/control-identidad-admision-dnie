@@ -31,6 +31,7 @@ Códigos de estado habituales: `401` sin sesión o código inválido, `404` recu
 | `GET /exams/:id/alerts` | Alertas abiertas; `?estado=todas` incluye las resueltas. |
 | `GET /exams/:id/checkins?limit=50` | Últimos intentos de ingreso (máx. 200). |
 | `GET /exams/:id/postulantes?q=…` | Busca por DNI o apellido (mínimo 2 caracteres, hasta 30 resultados). |
+| `GET /exams/:id/registros` | Postulantes inscritos en sitio desde la app, con quién y cuándo. |
 | `GET /exams/:id/stream` | **SSE**: evento `update` por cada cambio. |
 | `POST /alerts/:id/resolve` | `{ "note": "…" }` (mínimo 3 caracteres). `409` si ya estaba resuelta. |
 | `GET /controllers` | Lista de controladores (sin códigos). |
@@ -109,11 +110,13 @@ El servidor envía un comentario `: ping` cada 20 segundos para mantener viva la
 | Método y ruta | Descripción |
 |---|---|
 | `GET /controller/me` | `{ id, name }`. Sirve para validar el código. |
-| `GET /config` | `{ "thresholds": { "match": 0.5, "reject": 0.3 } }` |
+| `GET /config` | `{ "thresholds": { "match": 0.5, "reject": 0.3 }, "registro_habilitado": true }` |
 | `GET /exams` | Exámenes disponibles (también para la comisión). |
 | `GET /exams/:id/aulas` | Pabellones y aulas del padrón con su cantidad de postulantes. |
 | `POST /exams/:id/lookup` | Consulta previa; **no registra nada**. Máx. 120 por minuto por controlador. |
 | `POST /exams/:id/checkins` | Registra el resultado de la verificación. |
+| `GET /exams/:id/carpeta-sugerida?pabellon=A&aula=101` | `{ "carpeta": "13" }`: la siguiente carpeta libre del aula. |
+| `POST /exams/:id/postulantes` | Inscribe en el padrón a alguien leído del chip (**Registro**). `403` si la comisión lo desactivó. |
 
 ### `POST /exams/:id/lookup`
 
@@ -174,6 +177,33 @@ Respuesta `201`:
 ```
 
 Si el `client_id` ya existía, responde `200 { "id": 412, "status": "ADMITIDO", "repetida": true }`.
+
+### `POST /exams/:id/postulantes`
+
+```json
+// petición
+{
+  "dni": "70999888",
+  "apellidos": "MAMANI CRUZ",
+  "nombres": "ROSA ELENA",
+  "pabellon": "A",
+  "aula": "101",
+  "carpeta": "13",
+  "carrera": "Derecho",
+  "chip_verified": true
+}
+```
+
+`chip_verified` debe ser `true` (`422 chip_requerido` en otro caso); `carrera` es opcional.
+
+| Respuesta | Cuándo |
+|---|---|
+| `201 { "postulante": { … }, "repetida": false }` | Alta correcta. |
+| `200 { "postulante": { … }, "repetida": true }` | Reintento del mismo registro por el mismo controlador. |
+| `409 dni_ya_registrado` + `postulante` | El DNI ya figura en el padrón; el cuerpo trae su ubicación. |
+| `409 carpeta_ocupada` | Esa carpeta del aula ya está asignada a otro. |
+| `403 registro_deshabilitado` | `ALLOW_FIELD_REGISTRATION=false`. |
+| `429 demasiados_registros` | Más de 60 por minuto. |
 
 ## Otras
 

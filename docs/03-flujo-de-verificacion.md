@@ -1,5 +1,7 @@
 # 3. Flujo de verificación y reglas de decisión
 
+La app tiene dos opciones en su pantalla de inicio: **Asistencia** (casi todo este documento) y **Registro** (ver [al final](#registro-en-sitio)).
+
 ## Secuencia
 
 ```mermaid
@@ -11,7 +13,7 @@ sequenceDiagram
   participant Srv as Servidor
   participant Web as Panel
 
-  Ctl->>App: Verificar postulante
+  Ctl->>App: Asistencia
   App->>App: Escanea la MRZ del reverso (OCR + dígitos de control)
   App->>Chip: BAC con DNI + fecha de nacimiento + caducidad
   Chip-->>App: Nombres (DG1) y foto (DG2)
@@ -85,6 +87,7 @@ Cada verificación puede generar banderas. Las de severidad `warning` y `critica
 | `CHIP_NO_VERIFICADO` | advertencia | Los datos no se leyeron del chip. |
 | `DNI_VENCIDO` | advertencia | La fecha de caducidad ya pasó. |
 | `NOMBRE_NO_COINCIDE` | advertencia | Los nombres del chip difieren de los del padrón. |
+| `REGISTRADO_EN_SITIO` | advertencia | El postulante no vino del padrón de la comisión: lo inscribió un controlador desde la app. |
 | `AULA_INCORRECTA` | info | Está en un aula que no le corresponde (se le redirige). |
 | `REINGRESO` | info | Vuelve a entrar a la **misma** aula (por ejemplo, tras ir al baño). |
 
@@ -111,3 +114,50 @@ Aunque la app ya limita las opciones, el servidor valida todo y responde `422` s
 | En el Pabellón B, le toca el A | `REDIRIGIDO` (la app muestra pabellón, aula y carpeta correctos) |
 | Mismo DNI en dos aulas distintas | Alerta crítica `INGRESO_DUPLICADO` en el segundo intento |
 | DNI fuera del padrón | `DENEGADO` + alerta crítica `NO_EMPADRONADO` |
+
+## Registro en sitio
+
+La opción **Registro** de la app inscribe en el padrón a quien **no figura** en él (por ejemplo, un error de la inscripción o un cambio de última hora), leyendo su DNIe.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor Ctl as Controlador
+  participant App as App móvil
+  participant Chip as DNIe (NFC)
+  participant Srv as Servidor
+  participant Web as Panel
+
+  Ctl->>App: Registro
+  App->>App: Escanea la MRZ del reverso
+  App->>Chip: BAC y lectura de nombres y foto
+  App->>Srv: POST /lookup {dni}
+  alt Ya figura en el padrón
+    Srv-->>App: Pabellón, aula y carpeta asignados
+    App->>Ctl: "Ya figura en el padrón" (no se registra nada)
+  else No figura
+    App->>Srv: GET /carpeta-sugerida (aula del controlador)
+    Srv-->>App: Siguiente carpeta libre
+    Ctl->>App: Confirma pabellón, aula y carpeta (y carrera, opcional)
+    App->>Srv: POST /postulantes {datos del chip, ubicación}
+    Srv-->>App: 201 con la ubicación asignada
+    Srv--)Web: event: update (el padrón creció)
+  end
+```
+
+**Qué se guarda.** DNI, apellidos y nombres **leídos del chip**, más la ubicación elegida. El postulante queda con `origen = app`, junto con quién lo registró y cuándo. La foto del chip se muestra para que el controlador confirme y **no se guarda**.
+
+**Reglas del servidor**
+
+1. Solo se acepta si los datos se leyeron del chip (`chip_verified: true`); no hay alta con datos tecleados a mano.
+2. Un DNI que ya está en el padrón responde `409 dni_ya_registrado` con su ubicación.
+3. Una carpeta ocupada en esa aula responde `409 carpeta_ocupada` (ignora mayúsculas); la app propone la siguiente libre.
+4. Reintentar el mismo registro tras un corte de red no duplica: responde `200` con `repetida: true`.
+5. Máximo 60 registros por minuto por controlador.
+
+**Salvaguardas** (el alta en sitio es una puerta al padrón; ver [seguridad](05-privacidad-y-seguridad.md))
+
+- Los registros en sitio **se listan** para la comisión en **Padrón → Registrados en sitio desde la app**, con quién y cuándo.
+- Cuando uno de ellos **ingresa**, se genera la alerta `REGISTRADO_EN_SITIO`, para que la comisión lo verifique.
+- La comisión puede **desactivar la función** con `ALLOW_FIELD_REGISTRATION=false`; la app deshabilita el botón.
+- Si la comisión luego carga un padrón que incluye a esa persona, pasa a ser un registro oficial y deja de listarse.
