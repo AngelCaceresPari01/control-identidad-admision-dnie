@@ -334,6 +334,111 @@ test('recargar el padrón con ese DNI lo vuelve oficial (deja de ser registro en
   assert.equal((await (await call(`/exams/${examId}/registros`, { admin: true })).json()).length, 0);
 });
 
+const listar = async (qs = '') => (await call(`/exams/${examId}/padron${qs}`, { admin: true })).json();
+const altaPanel = (body) => call(`/exams/${examId}/padron/postulantes`, { method: 'POST', admin: true, body });
+const datosPanel = (over = {}) => ({
+  dni: '70777666', apellidos: 'FLORES CONDORI', nombres: 'LUIS MIGUEL',
+  pabellon: 'C', aula: '301', carpeta: '1', carrera: 'Biología', codigo: 'P26-9', ...over,
+});
+
+test('padrón: la comisión ve la lista paginada, con búsqueda y filtros', async () => {
+  const todos = await listar();
+  assert.equal(todos.total, 4);
+  assert.deepEqual(todos.items.map((p) => p.dni), ['45678912', '40123456', '70999888', '70111222'], 'ordenado por pabellón, aula y carpeta');
+  assert.equal(todos.items[0].ingreso, 1, 'indica quién ya ingresó');
+  assert.equal(todos.items[3].ingreso, 0);
+
+  assert.equal((await listar('?pabellon=a')).total, 3, 'el filtro ignora mayúsculas');
+  assert.equal((await listar('?pabellon=A&aula=101')).total, 3);
+  assert.equal((await listar('?pabellon=B')).total, 1);
+  assert.deepEqual((await listar('?q=huaman')).items.map((p) => p.dni), ['40123456']);
+  assert.deepEqual((await listar('?q=7011')).items.map((p) => p.dni), ['70111222']);
+  assert.equal((await listar('?q=a%25b')).total, 0, 'los comodines del texto no se interpretan');
+
+  const p2 = await listar('?limit=2&page=2');
+  assert.equal(p2.total, 4);
+  assert.equal(p2.items.length, 2);
+  assert.equal((await listar('?limit=2&page=3')).items.length, 0);
+
+  assert.equal((await call(`/exams/${examId}/padron`, { token: ctlToken })).status, 401, 'solo la comisión');
+});
+
+test('padrón: agregar un postulante a mano, con sus validaciones y conflictos', async () => {
+  const ok = await altaPanel(datosPanel());
+  assert.equal(ok.status, 201);
+  const { id } = await ok.json();
+  assert.ok(id);
+
+  const fila = (await listar('?q=70777666')).items[0];
+  assert.equal(fila.origen, 'panel');
+  assert.equal(fila.carrera, 'Biología');
+  assert.equal((await (await call(`/exams/${examId}/summary`, { admin: true })).json()).totals.empadronados, 5);
+
+  const dup = await altaPanel(datosPanel({ carpeta: '2' }));
+  assert.equal(dup.status, 409);
+  assert.equal((await dup.json()).error, 'dni_ya_registrado');
+  const ocupada = await altaPanel(datosPanel({ dni: '70777000', pabellon: 'c' }));
+  assert.equal(ocupada.status, 409);
+  assert.equal((await ocupada.json()).error, 'carpeta_ocupada');
+
+  assert.equal((await altaPanel(datosPanel({ dni: '123' }))).status, 422);
+  assert.equal((await altaPanel(datosPanel({ dni: '70777001', apellidos: '  ' }))).status, 422);
+  assert.equal((await altaPanel(datosPanel({ dni: '70777001', carpeta: undefined }))).status, 422);
+
+  // Quien agrega la comisión es oficial: al ingresar NO genera la alerta de "registrado en sitio".
+  const r = await call(`/exams/${examId}/checkins`, {
+    method: 'POST', token: ctlToken,
+    body: checkin({ dni: '70777666', scanned_pabellon: 'C', scanned_aula: '301' }),
+  });
+  const b = await r.json();
+  assert.equal(b.status, 'ADMITIDO');
+  assert.ok(!b.flags.some((f) => f.code === 'REGISTRADO_EN_SITIO'));
+});
+
+test('padrón: editar datos y ubicación de un postulante', async () => {
+  const { id } = (await listar('?q=70777666')).items[0];
+  const edit = (body, pid = id) => call(`/postulantes/${pid}`, { method: 'PATCH', admin: true, body });
+
+  const ok = await edit(datosPanel({ nombres: 'LUIS ALBERTO', carrera: 'Derecho', carpeta: '2', dni: '99999999' }));
+  assert.equal(ok.status, 200);
+  const fila = (await listar('?q=70777666')).items[0];
+  assert.equal(fila.nombres, 'LUIS ALBERTO');
+  assert.equal(fila.carpeta, '2');
+  assert.equal(fila.dni, '70777666', 'el DNI no se puede cambiar');
+
+  const choque = await edit(datosPanel({ pabellon: 'A', aula: '101', carpeta: '1' }));
+  assert.equal(choque.status, 409);
+  assert.equal((await choque.json()).error, 'carpeta_ocupada');
+  assert.equal((await edit(datosPanel({ carpeta: '2' }))).status, 200, 'conservar su propia carpeta no es un choque');
+
+  assert.equal((await edit(datosPanel(), 99999)).status, 404);
+  assert.equal((await edit(datosPanel({ apellidos: '' }))).status, 422);
+  assert.equal((await call(`/postulantes/${id}`, { method: 'PATCH', token: ctlToken, body: datosPanel() })).status, 401);
+});
+
+test('padrón: eliminar solo a quien no tiene ingresos registrados', async () => {
+  const creado = await (await altaPanel(datosPanel({ dni: '70777555', carpeta: '5' }))).json();
+  const del = (pid) => call(`/postulantes/${pid}`, { method: 'DELETE', admin: true });
+
+  assert.equal((await del(creado.id)).status, 200);
+  assert.equal((await listar('?q=70777555')).total, 0);
+
+  const conHistorial = (await listar('?q=45678912')).items[0];
+  const r = await del(conHistorial.id);
+  assert.equal(r.status, 409);
+  assert.equal((await r.json()).error, 'tiene_ingresos');
+  assert.equal((await listar('?q=45678912')).total, 1, 'sigue en el padrón');
+
+  assert.equal((await del(99999)).status, 404);
+  assert.equal((await call(`/postulantes/${conHistorial.id}`, { method: 'DELETE', token: ctlToken })).status, 401);
+});
+
+test('el plano refleja los cambios del padrón hechos desde el panel', async () => {
+  const { aulas } = await (await call(`/exams/${examId}/mapa`, { admin: true })).json();
+  const c301 = aulas.find((a) => a.pabellon === 'C' && a.aula === '301');
+  assert.deepEqual(c301.carpetas, [['2', 1]], 'el postulante editado quedó en la carpeta 2 y ya ingresó');
+});
+
 test('la comisión puede desactivar el registro en sitio (ALLOW_FIELD_REGISTRATION=false)', async () => {
   const cfg2 = loadConfig({ ADMIN_PASSWORD: 'clave-de-prueba-123', ALLOW_FIELD_REGISTRATION: 'false' });
   const store2 = new Store(openDb(':memory:'));

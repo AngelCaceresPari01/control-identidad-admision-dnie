@@ -197,33 +197,101 @@ export class Store {
    * Devuelve { id } o { conflict: 'dni' | 'carpeta', postulante? } sin escribir nada.
    */
   registerPostulante(examId, p, controllerId, now) {
+    return this.#addPostulante(examId, p, 'app', controllerId, now);
+  }
+
+  /** Alta hecha por la comisión desde el panel (origen "panel": cuenta como oficial). */
+  createPostulante(examId, p, now) {
+    return this.#addPostulante(examId, p, 'panel', null, now);
+  }
+
+  #addPostulante(examId, p, origen, controllerId, now) {
     return this.tx(() => {
       const existing = this.findPostulante(examId, p.dni);
       if (existing) return { conflict: 'dni', postulante: existing };
-      const taken = this.#get(
-        `SELECT dni FROM postulantes
-         WHERE exam_id = :e AND pabellon = :p COLLATE NOCASE AND aula = :a COLLATE NOCASE AND carpeta = :c COLLATE NOCASE`,
-        { e: examId, p: p.pabellon, a: p.aula, c: p.carpeta },
-      );
-      if (taken) return { conflict: 'carpeta' };
+      if (this.#seatTaken(examId, p.pabellon, p.aula, p.carpeta)) return { conflict: 'carpeta' };
       const r = this.#run(
-        `INSERT INTO postulantes (exam_id, dni, apellidos, nombres, carrera, pabellon, aula, carpeta, origen, registrado_por, registrado_en)
-         VALUES (:e, :dni, :apellidos, :nombres, :carrera, :pabellon, :aula, :carpeta, 'app', :by, :now)`,
+        `INSERT INTO postulantes (exam_id, dni, apellidos, nombres, codigo, carrera, pabellon, aula, carpeta, origen, registrado_por, registrado_en)
+         VALUES (:e, :dni, :apellidos, :nombres, :codigo, :carrera, :pabellon, :aula, :carpeta, :origen, :by, :now)`,
         {
           e: examId,
           dni: p.dni,
           apellidos: p.apellidos,
           nombres: p.nombres,
+          codigo: p.codigo ?? null,
           carrera: p.carrera ?? null,
           pabellon: p.pabellon,
           aula: p.aula,
           carpeta: p.carpeta,
+          origen,
           by: controllerId,
           now: now.toISOString(),
         },
       );
       return { id: Number(r.lastInsertRowid) };
     });
+  }
+
+  /** ¿Esa carpeta del aula ya la ocupa otro postulante? (`exceptId` excluye al que se está editando). */
+  #seatTaken(examId, pabellon, aula, carpeta, exceptId = 0) {
+    return !!this.#get(
+      `SELECT id FROM postulantes
+       WHERE exam_id = :e AND pabellon = :p COLLATE NOCASE AND aula = :a COLLATE NOCASE
+         AND carpeta = :c COLLATE NOCASE AND id <> :x`,
+      { e: examId, p: pabellon, a: aula, c: carpeta, x: exceptId },
+    );
+  }
+
+  getPostulanteById(id) {
+    return this.#get('SELECT * FROM postulantes WHERE id = :id', { id });
+  }
+
+  /** Edita los datos de un postulante. El DNI no se cambia: es la clave con la que se enlazan sus ingresos. */
+  updatePostulante(id, p) {
+    return this.tx(() => {
+      const cur = this.getPostulanteById(id);
+      if (!cur) return { notFound: true };
+      if (this.#seatTaken(cur.exam_id, p.pabellon, p.aula, p.carpeta, id)) return { conflict: 'carpeta' };
+      this.#run(
+        `UPDATE postulantes SET apellidos = :apellidos, nombres = :nombres, codigo = :codigo, carrera = :carrera,
+                                pabellon = :pabellon, aula = :aula, carpeta = :carpeta
+         WHERE id = :id`,
+        { id, apellidos: p.apellidos, nombres: p.nombres, codigo: p.codigo ?? null, carrera: p.carrera ?? null, pabellon: p.pabellon, aula: p.aula, carpeta: p.carpeta },
+      );
+      return { ok: true, examId: cur.exam_id };
+    });
+  }
+
+  /** Elimina del padrón a alguien SIN ingresos registrados (con historial se conserva para la auditoría). */
+  deletePostulante(id) {
+    return this.tx(() => {
+      const cur = this.getPostulanteById(id);
+      if (!cur) return { notFound: true };
+      if (this.#get('SELECT 1 AS x FROM checkins WHERE postulante_id = :id LIMIT 1', { id })) return { conflict: 'tiene_ingresos' };
+      this.#run('DELETE FROM postulantes WHERE id = :id', { id });
+      return { ok: true, examId: cur.exam_id };
+    });
+  }
+
+  /** Lista paginada del padrón con búsqueda por DNI/apellido/nombre y filtros por pabellón y aula. */
+  listPadron(examId, { q = null, pabellon = null, aula = null, limit = 50, offset = 0 } = {}) {
+    const like = q ? `%${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%` : null;
+    const where = `p.exam_id = :e
+      AND (:q IS NULL OR p.dni LIKE :q ESCAPE '\\' OR p.apellidos LIKE :q ESCAPE '\\' OR p.nombres LIKE :q ESCAPE '\\')
+      AND (:pab IS NULL OR p.pabellon = :pab COLLATE NOCASE)
+      AND (:aula IS NULL OR p.aula = :aula COLLATE NOCASE)`;
+    const params = { e: examId, q: like, pab: pabellon, aula };
+    const total = this.#get(`SELECT COUNT(*) AS n FROM postulantes p WHERE ${where}`, params).n;
+    const items = this.#all(
+      `SELECT p.id, p.dni, p.apellidos, p.nombres, p.codigo, p.carrera, p.pabellon, p.aula, p.carpeta, p.origen,
+              EXISTS (SELECT 1 FROM checkins c WHERE c.postulante_id = p.id AND c.status IN (${insideList})) AS ingreso,
+              EXISTS (SELECT 1 FROM checkins c WHERE c.postulante_id = p.id) AS con_historial
+       FROM postulantes p WHERE ${where}
+       ORDER BY p.pabellon COLLATE NOCASE, p.aula COLLATE NOCASE, CAST(p.carpeta AS INTEGER), p.carpeta, p.apellidos
+       LIMIT :n OFFSET :o`,
+      { ...params, n: limit, o: offset },
+    );
+    return { total, items };
   }
 
   /** Postulantes dados de alta desde la app (para que la comisión los revise). */

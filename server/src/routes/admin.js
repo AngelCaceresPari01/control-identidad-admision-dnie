@@ -11,6 +11,29 @@ const cleanText = (v, min, max) => {
   return s.length >= min && s.length <= max ? s : null;
 };
 
+/** Valida los datos de un postulante que la comisión agrega o edita desde el panel. */
+function parsePostulanteBody(b = {}, { withDni }) {
+  const bad = (field) => invalid('solicitud_invalida', `Campo inválido: ${field}`);
+  const need = (field, max) => cleanText(b[field], 1, max) ?? (() => { throw bad(field); })();
+  const optional = (field, max) => {
+    if (b[field] == null || String(b[field]).trim() === '') return null;
+    return cleanText(b[field], 1, max) ?? (() => { throw bad(field); })();
+  };
+  const out = {};
+  if (withDni) {
+    if (typeof b.dni !== 'string' || !/^\d{8}$/.test(b.dni.trim())) throw bad('dni');
+    out.dni = b.dni.trim();
+  }
+  out.apellidos = need('apellidos', 120);
+  out.nombres = need('nombres', 120);
+  out.pabellon = need('pabellon', 40);
+  out.aula = need('aula', 40);
+  out.carpeta = need('carpeta', 40);
+  out.carrera = optional('carrera', 120);
+  out.codigo = optional('codigo', 40);
+  return out;
+}
+
 export function adminRoutes({ store, config, hub, clock, sessions, loginLimiter, requireAdmin }) {
   const r = Router();
 
@@ -86,6 +109,61 @@ export function adminRoutes({ store, config, hub, clock, sessions, loginLimiter,
       res.json({ ...report, insertadas: inserted, actualizadas: updated, aplicado: true });
     },
   );
+
+  // ───────── Padrón: ver, agregar, editar y eliminar postulantes ─────────
+  r.get('/exams/:id/padron', requireAdmin, (req, res) => {
+    const id = parseId(req.params.id);
+    if (!store.getExam(id)) throw notFound('Examen');
+    const page = Math.max(1, Math.floor(Number(req.query.page)) || 1);
+    const limit = Math.min(200, Math.max(1, Math.floor(Number(req.query.limit)) || 50));
+    const { total, items } = store.listPadron(id, {
+      q: cleanText(req.query.q, 2, 60),
+      pabellon: cleanText(req.query.pabellon, 1, 40),
+      aula: cleanText(req.query.aula, 1, 40),
+      limit,
+      offset: (page - 1) * limit,
+    });
+    res.json({ total, page, limit, items });
+  });
+
+  r.post('/exams/:id/padron/postulantes', requireAdmin, (req, res) => {
+    const id = parseId(req.params.id);
+    if (!store.getExam(id)) throw notFound('Examen');
+    const data = parsePostulanteBody(req.body, { withDni: true });
+    const out = store.createPostulante(id, data, clock());
+    if (out.conflict === 'dni') {
+      const e = out.postulante;
+      throw new HttpError(409, 'dni_ya_registrado', `El DNI ${data.dni} ya figura en el padrón: Pabellón ${e.pabellon}, aula ${e.aula}, carpeta ${e.carpeta}.`);
+    }
+    if (out.conflict === 'carpeta') {
+      throw new HttpError(409, 'carpeta_ocupada', `La carpeta ${data.carpeta} del aula ${data.aula} ya está asignada a otro postulante.`);
+    }
+    broadcast(store, hub, id, { now: clock(), padronCambio: true });
+    res.status(201).json({ id: out.id });
+  });
+
+  r.patch('/postulantes/:pid', requireAdmin, (req, res) => {
+    const pid = parseId(req.params.pid);
+    const data = parsePostulanteBody(req.body, { withDni: false });
+    const out = store.updatePostulante(pid, data);
+    if (out.notFound) throw notFound('Postulante');
+    if (out.conflict === 'carpeta') {
+      throw new HttpError(409, 'carpeta_ocupada', `La carpeta ${data.carpeta} del aula ${data.aula} ya está asignada a otro postulante.`);
+    }
+    broadcast(store, hub, out.examId, { now: clock(), padronCambio: true });
+    res.json({ ok: true });
+  });
+
+  r.delete('/postulantes/:pid', requireAdmin, (req, res) => {
+    const pid = parseId(req.params.pid);
+    const out = store.deletePostulante(pid);
+    if (out.notFound) throw notFound('Postulante');
+    if (out.conflict === 'tiene_ingresos') {
+      throw new HttpError(409, 'tiene_ingresos', 'No se puede eliminar: ya tiene intentos de ingreso registrados. Se conserva para la auditoría.');
+    }
+    broadcast(store, hub, out.examId, { now: clock(), padronCambio: true });
+    res.json({ ok: true });
+  });
 
   r.get('/exams/:id/summary', requireAdmin, (req, res) => {
     const id = parseId(req.params.id);

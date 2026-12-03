@@ -13,7 +13,7 @@ Sistema para **detectar la suplantación de postulantes** en exámenes de admisi
 | | Quién lo usa | Qué resuelve |
 |---|---|---|
 | **App móvil** (Flutter) | Controlador de aula | Tiene **dos opciones**. **Asistencia:** lee el DNIe por NFC, compara la **foto del chip con la cara del postulante** (en el celular, sin enviar imágenes a ningún lado) y confirma que está en **su aula y carpeta** asignadas. **Registro:** inscribe en el padrón, leyendo su DNIe, a quien no figura. |
-| **Panel web** (Node.js) | Comisión de admisión | Carga el **padrón**, ve **en tiempo real** cuántos ingresaron por pabellón y aula, y recibe **alertas** de casos sospechosos para revisarlas. |
+| **Panel web** (Node.js) | Comisión de admisión | Carga el **padrón** (CSV) y puede **verlo, buscarlo, agregar, editar y eliminar postulantes** uno por uno; ve **en tiempo real** cuántos ingresaron por pabellón y aula, y recibe **alertas** de casos sospechosos para revisarlas. |
 
 Detecta y registra, entre otros: rostro que no coincide con el chip, DNI que no figura en el padrón, el mismo DNI ingresando a dos aulas, postulante en el aula equivocada, DNI vencido, nombres del chip distintos a los del padrón y personas inscritas en sitio (que la comisión debe revisar). Todo el detalle está en [flujo de verificación](docs/03-flujo-de-verificacion.md).
 
@@ -82,7 +82,7 @@ docs/                Documentación
 ## Pruebas
 
 ```bash
-cd server && npm test            # 53 pruebas: decisión, CSV, API, registro en sitio, tiempo real, seguridad, migración
+cd server && npm test            # 58 pruebas: decisión, CSV, API, gestión del padrón, registro en sitio, tiempo real, seguridad, migración
 flutter test                     # 41 pruebas: decisión, cliente HTTP, registro, nombres, MRZ, fotos
 cd tool/contract && dart run contract_check.dart --url http://localhost:3000 --code <código> --dni <dni> --pabellon A --aula 101
 ```

@@ -352,7 +352,7 @@ export function mountVivo(ctx) {
   function onUpdate(e) {
     const d = JSON.parse(e.data);
     // Si el padrón cambió (importación o registro en sitio), el plano necesita carpetas nuevas.
-    const padronCambio = model.summary && model.summary.totals.empadronados !== d.summary.totals.empadronados;
+    const padronCambio = d.padronCambio || (model.summary && model.summary.totals.empadronados !== d.summary.totals.empadronados);
     model.summary = d.summary;
     if (padronCambio) refetchMapSoon();
     renderHero();

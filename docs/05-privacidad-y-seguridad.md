@@ -75,4 +75,4 @@ Este sistema maneja **datos personales y datos biométricos** de postulantes, la
 
 ## Pruebas de seguridad
 
-Las 53 pruebas del servidor verifican, entre otras cosas: rechazo de rutas sin sesión, cookie `HttpOnly`/`SameSite`, que el código del controlador no aparezca en ninguna respuesta de listado, que un código desactivado pierda acceso, la validación de entradas y las cabeceras de seguridad. **No se ha realizado una auditoría de seguridad independiente.**
+Las 58 pruebas del servidor verifican, entre otras cosas: rechazo de rutas sin sesión, cookie `HttpOnly`/`SameSite`, que el código del controlador no aparezca en ninguna respuesta de listado, que un código desactivado pierda acceso, la validación de entradas y las cabeceras de seguridad. **No se ha realizado una auditoría de seguridad independiente.**

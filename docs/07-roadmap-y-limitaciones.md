@@ -6,7 +6,7 @@ Este es un **prototipo**. Aquí se dice con claridad qué se probó, qué no, y 
 
 | Qué | Cómo | Resultado |
 |---|---|---|
-| Motor de decisión, CSV, API, registro en sitio, migración, tiempo real, seguridad del servidor | 53 pruebas automáticas (`npm test`) | Pasan |
+| Motor de decisión, CSV, API, gestión del padrón, registro en sitio, migración, tiempo real, seguridad del servidor | 58 pruebas automáticas (`npm test`) | Pasan |
 | Lógica de decisión de la app, cliente HTTP, registro, nombres, MRZ, fotos | 41 pruebas automáticas (`flutter test`) | Pasan |
 | La app entiende al servidor real | `tool/contract` contra un servidor en marcha | Pasa |
 | Panel en el navegador con datos simulados | Ejecución manual: plano, alertas, revisión, tiempo real | Funciona |
@@ -41,6 +41,7 @@ Este es un **prototipo**. Aquí se dice con claridad qué se probó, qué no, y 
 - **Requiere conexión** al servidor: sin red no se puede consultar el padrón ni registrar. No hay modo sin conexión.
 - Un solo servidor y un solo proceso; las sesiones de la comisión están en memoria.
 - No hay borrado automático de datos ni exportación de reportes.
+- **Las ediciones del padrón hechas desde el panel no dejan bitácora** (no se registra quién cambió qué). Los ingresos y las alertas sí quedan registrados.
 - Una sola contraseña para toda la comisión; sin roles ni autenticación en dos pasos.
 - El OCR de la MRZ depende de la cámara y la luz; la entrada manual es el respaldo.
 - La foto del chip tarda unos segundos en convertirse de JPEG2000 a PNG en el teléfono.

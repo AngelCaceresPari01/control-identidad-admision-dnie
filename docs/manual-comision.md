@@ -45,7 +45,21 @@ La sección Padrón incluye un enlace para descargar una plantilla. Estos DNI so
 
 Se rechazan las filas con DNI que no tenga 8 dígitos, con algún campo obligatorio vacío o con un DNI repetido en el archivo (se conserva la primera).
 
-### 3. Decidir si los controladores pueden registrar postulantes
+### 3. Ver, agregar, editar y eliminar postulantes
+
+En **Padrón → Postulantes del padrón** ves la lista completa, no solo lo que cargaste por CSV.
+
+- **Buscar:** escribe un DNI, apellido o nombre. Con los filtros **Pabellón** y **Aula** ves una sola aula. La lista se pagina de 50 en 50.
+- **Estado:** cada fila indica si el postulante **ya ingresó** y de dónde vino: sin etiqueta si lo cargó la comisión por CSV, **Manual** si lo agregaste aquí y **En sitio** si lo inscribió un controlador desde la app.
+- **Agregar postulante:** abre un formulario. Escribe el DNI (8 dígitos), apellidos, nombres, pabellón, aula y carpeta. Al elegir el aula, el panel propone la **siguiente carpeta libre**. Carrera y código son opcionales.
+- **Editar:** cambia los nombres, la carrera o la ubicación (pabellón, aula, carpeta). **El DNI no se puede cambiar**, porque con él se enlazan sus ingresos; si se escribió mal, elimina a la persona y agrégala de nuevo.
+- **Eliminar:** solo si **nunca intentó ingresar**. Quien ya tiene intentos registrados aparece como «Con historial» y no se puede borrar: se conserva para la auditoría. La app pide confirmación antes de borrar.
+
+Si cambias de aula a alguien, el plano y los totales de los paneles abiertos se actualizan solos. Una carpeta no puede tener dos postulantes: el panel avisa si ya está ocupada.
+
+> Las ediciones hechas aquí **no dejan registro de quién las hizo**. Si varias personas administran el padrón, coordínense para no pisarse.
+
+### 4. Decidir si los controladores pueden registrar postulantes
 
 Los controladores tienen una opción **Registro** que inscribe en el padrón, leyendo su DNIe, a quien no figura. Es útil ante errores de inscripción de última hora, pero también es una puerta al padrón. Por eso:
 
@@ -54,7 +68,7 @@ Los controladores tienen una opción **Registro** que inscribe en el padrón, le
 - Si prefieres que el padrón solo cambie desde este panel, **desactiva la función**: el administrador del servidor pone `ALLOW_FIELD_REGISTRATION=false` y reinicia. Los celulares la verán apagada la próxima vez que abran el inicio.
 - Si cargas después un padrón que incluye a esa persona, deja de aparecer como registro en sitio.
 
-### 4. Crear los controladores
+### 5. Crear los controladores
 
 En **Controladores** escribe un nombre (por ejemplo «Controlador A-101») y pulsa **Crear controlador**. Aparece su **código de acceso**:
 

@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { fechaHora, h, nf, toast } from './dom.js';
+import { postulantesSection } from './postulantes.js';
 
 const PLANTILLA =
   'dni,apellidos,nombres,pabellon,aula,carpeta,codigo,carrera\n' +
@@ -74,6 +75,7 @@ export function mountPadron(ctx) {
             const res = await api(`/exams/${exam.id}/padron`, { method: 'POST', csv: csvText });
             renderReport(res, true);
             await ctx.loadExams();
+            lista?.reload();
             toast('Padrón importado');
           } catch (e) {
             toast(e.message);
@@ -150,11 +152,15 @@ export function mountPadron(ctx) {
   }
   loadRegistros().catch((e) => toast(e.message));
 
+  // ───────── Lista de postulantes: ver, agregar, editar, eliminar ─────────
+  const lista = exam ? postulantesSection({ exam, onChange: () => loadRegistros().catch(() => {}) }) : null;
+
   main.append(
     h(
       'div',
       { class: 'stack' },
       h('h1', { class: 'page-title' }, 'Padrón de postulantes'),
+      lista?.el,
       h('section', { class: 'panel' }, h('h2', { class: 'page-title', style: { 'font-size': '19px' } }, 'Crear un examen'), h('p', { class: 'muted small', style: { 'margin-bottom': '12px' } }, 'Cada examen tiene su propio padrón. Después de crearlo, carga el archivo de postulantes.'), createForm),
       exam
         ? h(

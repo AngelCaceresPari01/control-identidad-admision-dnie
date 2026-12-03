@@ -89,7 +89,7 @@ export function fieldRoutes({ store, config, hub, clock, requireController, requ
   });
 
   /** Carpeta libre que se propone al registrar a alguien en un aula. */
-  r.get('/exams/:id/carpeta-sugerida', requireController, (req, res) => {
+  r.get('/exams/:id/carpeta-sugerida', requireAny, (req, res) => {
     const examId = parseId(req.params.id);
     if (!store.getExam(examId)) throw notFound('Examen');
     const pabellon = text(req.query.pabellon, 40);

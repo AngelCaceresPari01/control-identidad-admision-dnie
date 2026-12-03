@@ -26,6 +26,10 @@ Códigos de estado habituales: `401` sin sesión o código inválido, `404` recu
 | `GET /admin/session` | `200` si la sesión es válida. |
 | `POST /exams` | `{ "name": "…", "exam_date": "2026-12-06" }` → `201 { id, name, exam_date }`. |
 | `POST /exams/:id/padron` | Cuerpo CSV con `Content-Type: text/csv`. Con `?dry_run=1` solo valida. |
+| `GET /exams/:id/padron` | Lista **paginada** del padrón: `?q=` (DNI, apellido o nombre), `?pabellon=`, `?aula=`, `?page=`, `?limit=` (máx. 200). |
+| `POST /exams/:id/padron/postulantes` | Agrega un postulante a mano. |
+| `PATCH /postulantes/:id` | Edita los datos y la ubicación de un postulante (el DNI no cambia). |
+| `DELETE /postulantes/:id` | Elimina a un postulante **sin** ingresos registrados. |
 | `GET /exams/:id/summary` | Totales y desglose por pabellón y aula. |
 | `GET /exams/:id/mapa` | Estado de cada carpeta para dibujar el plano. |
 | `GET /exams/:id/alerts` | Alertas abiertas; `?estado=todas` incluye las resueltas. |
@@ -37,6 +41,37 @@ Códigos de estado habituales: `401` sin sesión o código inválido, `404` recu
 | `GET /controllers` | Lista de controladores (sin códigos). |
 | `POST /controllers` | `{ "name": "…" }` → `201 { id, name, token }`. **El código se devuelve una sola vez.** |
 | `PATCH /controllers/:id` | `{ "active": false }` desactiva un código. |
+
+### Lista y edición del padrón
+
+```http
+GET /api/exams/1/padron?q=quispe&pabellon=A&page=1&limit=50
+```
+
+```json
+{
+  "total": 3, "page": 1, "limit": 50,
+  "items": [
+    { "id": 12, "dni": "45678912", "apellidos": "QUISPE MAMANI", "nombres": "JUAN CARLOS",
+      "carrera": "Medicina", "codigo": null, "pabellon": "A", "aula": "101", "carpeta": "1",
+      "origen": "csv", "ingreso": 1, "con_historial": 1 }
+  ]
+}
+```
+
+`origen` es `csv` (cargado por la comisión), `panel` (agregado a mano en el panel) o `app` (inscrito en sitio por un controlador). `ingreso` indica si ya está dentro y `con_historial` si tiene algún intento de ingreso registrado. Se ordena por pabellón, aula y carpeta.
+
+`POST /exams/:id/padron/postulantes` recibe `{ dni, apellidos, nombres, pabellon, aula, carpeta, carrera?, codigo? }`; `PATCH /postulantes/:id` recibe los mismos campos sin `dni`.
+
+| Respuesta | Cuándo |
+|---|---|
+| `201 { "id": 57 }` / `200 { "ok": true }` | Alta o cambio correcto. |
+| `409 dni_ya_registrado` | El DNI ya está en el padrón de ese examen. |
+| `409 carpeta_ocupada` | Esa carpeta del aula ya la tiene otro postulante (ignora mayúsculas). |
+| `409 tiene_ingresos` | (`DELETE`) Ya tiene intentos de ingreso; se conserva para la auditoría. |
+| `422 solicitud_invalida` | Campo vacío, DNI que no tiene 8 dígitos o texto demasiado largo. |
+
+Los cambios se difunden a los paneles abiertos (el plano y los totales se actualizan solos).
 
 ### Carga del padrón
 
